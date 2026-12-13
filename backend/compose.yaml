@@ -1,0 +1,17 @@
+# A local PostgreSQL for development: `docker compose up -d` in this folder.
+# The user, password and database name match the defaults in application.properties.
+# The data lives in a Docker volume, so it survives restarts; `docker compose down -v` wipes it.
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: piggybank
+      POSTGRES_USER: piggybank
+      POSTGRES_PASSWORD: piggybank
+    ports:
+      - "5432:5432"
+    volumes:
+      - piggybank-data:/var/lib/postgresql/data
+
+volumes:
+  piggybank-data:
