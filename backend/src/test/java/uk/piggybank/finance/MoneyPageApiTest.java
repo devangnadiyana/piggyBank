@@ -106,14 +106,11 @@ class MoneyPageApiTest extends IntegrationTest {
     }
 
     @Test
-    void onlyTheOwnerCanConnectTheMoneyPage() {
+    void onlyTheOwnerCanReadTheMoneyPage() {
         Api someoneElse = newPerson();
 
         assertThat(someoneElse.post("/api/money/sync", Map.of()).status()).isEqualTo(403);
-        assertThat(someoneElse.post("/api/money/notion/setup", Map.of()).status()).isEqualTo(403);
         assertThat(someoneElse.get("/api/money/sync").get("connected")).isEqualTo(false);
-        // The sample page is not a Notion page, so there are no tables to create.
-        assertThat(owner.post("/api/money/notion/setup", Map.of()).status()).isEqualTo(409);
     }
 
     @Test

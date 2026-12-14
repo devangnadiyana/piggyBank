@@ -87,15 +87,6 @@ public class FinanceSyncService {
                 snapshot.regulars().size(), snapshot.goals().size(), snapshot.problems());
     }
 
-    /** Creates the tables on the money page that are missing. */
-    public List<String> setUpSource() {
-        try {
-            return source.setUp();
-        } catch (FinanceSourceException failed) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, failed.getMessage());
-        }
-    }
-
     @Transactional(readOnly = true)
     public FinanceSync lastSync(UUID accountId) {
         return syncs.findById(accountId).orElse(null);

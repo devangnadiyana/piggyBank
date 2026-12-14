@@ -12,16 +12,13 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-/** Connecting the money page: read it now, see how the last read went, and create its tables. */
+/** The money page: read it now, and see how the last read went. piggyBank only ever reads it. */
 @RestController
 @RequestMapping("/api/money")
 public class FinanceController {
 
     public record SyncStatusView(boolean connected, String source, Instant syncedAt, int rowsRead, List<String> warnings,
                                  String problem) {
-    }
-
-    public record SetUpView(List<String> created) {
     }
 
     private final FinanceOwner owner;
@@ -49,16 +46,5 @@ public class FinanceController {
         }
         return new SyncStatusView(owner.is(me), last.getSource(), last.getSyncedAt(), last.getRowsRead(),
                 last.getWarnings(), last.getProblem());
-    }
-
-    /**
-     * Creates the Accounts, Spending, Pay and bills, and Savings goals tables on the money page,
-     * where they are missing. Needs the connection's Insert content capability; reading after
-     * that only needs Read content.
-     */
-    @PostMapping("/notion/setup")
-    public SetUpView setUp(@AuthenticationPrincipal Jwt token) {
-        owner.require(Me.id(token));
-        return new SetUpView(sync.setUpSource());
     }
 }

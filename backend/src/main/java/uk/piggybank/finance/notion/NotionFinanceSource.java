@@ -34,7 +34,7 @@ import static uk.piggybank.finance.notion.NotionValues.title;
 
 /**
  * Reads a person's money from their Notion money page: the four tables on it (Accounts,
- * Spending, Pay and bills, Savings goals).
+ * Spending, Pay and bills, Savings goals). It only reads; it never changes the page.
  *
  * A row that cannot be used (no amount, say) is left out and named in the snapshot's problems,
  * so one typo never stops the rest from being read. A missing table just means that part is empty.
@@ -83,20 +83,6 @@ public class NotionFinanceSource implements FinanceSource {
             goal(row, problems, goals);
         }
         return new FinanceSnapshot(accounts, spends, regulars, goals, problems);
-    }
-
-    /** Creates whichever of the four tables the page does not have yet. Existing tables are left alone. */
-    @Override
-    public List<String> setUp() {
-        Map<NotionMoneyTable, String> tables = findTables();
-        List<String> created = new ArrayList<>();
-        for (NotionMoneyTable table : NotionMoneyTable.values()) {
-            if (!tables.containsKey(table)) {
-                notion.createDatabase(pageId, table.title(), table.schema());
-                created.add(table.title());
-            }
-        }
-        return created;
     }
 
     private Map<NotionMoneyTable, String> findTables() {

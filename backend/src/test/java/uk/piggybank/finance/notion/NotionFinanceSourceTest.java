@@ -55,8 +55,8 @@ class NotionFinanceSourceTest {
         database("db-spending", "ds-spending");
         database("db-bills", "ds-bills");
         notion.willAnswer("/v1/data_sources/ds-accounts/query", 200, "application/json", list(false, null,
-                row("acc-1", "Monzo", "\"Type\": " + select("Current") + ", \"Balance\": " + number("412.6")),
-                row("acc-2", "Amex", "\"Type\": " + select("Credit card") + ", \"Balance\": " + number("-64.3")),
+                row("acc-1", "Everyday account", "\"Type\": " + select("Current") + ", \"Balance\": " + number("412.6")),
+                row("acc-2", "Credit card", "\"Type\": " + select("Credit card") + ", \"Balance\": " + number("-64.3")),
                 row("acc-3", "Broken", "\"Type\": " + select("Current") + ", \"Balance\": {\"type\": \"number\", \"number\": null}")));
         notion.willAnswerInTurn("/v1/data_sources/ds-spending/query",
                 list(true, "cursor-2",
@@ -75,9 +75,9 @@ class NotionFinanceSourceTest {
         FinanceSnapshot snapshot = source.read();
 
         assertThat(snapshot.accounts()).containsExactly(
-                new FinanceSnapshot.AccountRow("acc-1", "Monzo", FinanceAccountKind.CURRENT, Money.parse("412.60"),
+                new FinanceSnapshot.AccountRow("acc-1", "Everyday account", FinanceAccountKind.CURRENT, Money.parse("412.60"),
                         Instant.parse("2026-12-13T09:00:00Z")),
-                new FinanceSnapshot.AccountRow("acc-2", "Amex", FinanceAccountKind.CREDIT_CARD, Money.parse("64.30"),
+                new FinanceSnapshot.AccountRow("acc-2", "Credit card", FinanceAccountKind.CREDIT_CARD, Money.parse("64.30"),
                         Instant.parse("2026-12-13T09:00:00Z")));
         assertThat(snapshot.spends()).containsExactly(
                 new FinanceSnapshot.SpendRow("sp-1", "Tesco", Money.parse("6.24"), LocalDate.of(2026, 12, 13), "Groceries"),
@@ -101,21 +101,48 @@ class NotionFinanceSourceTest {
     }
 
     @Test
-    void setUpCreatesOnlyTheTablesThatAreMissing() {
-        notion.willAnswer(CHILDREN, 200, "application/json", """
-                {"object": "list", "has_more": false, "next_cursor": null, "results": [
-                  {"object": "block", "id": "db-spending", "type": "child_database", "child_database": {"title": "Spending"}}
-                ]}""");
-        notion.willAnswer("/v1/databases", 200, "application/json", "{\"object\": \"database\", \"id\": \"new-table\"}");
+    void tablesInsideColumnsAndTogglesAreFoundButSubPagesAreLeftAlone() {
+        notion.willAnswer(CHILDREN, 200, "application/json", blocks(
+                block("cols", "column_list", true),
+                block("sub-page", "child_page", true),
+                block("tog", "toggle", true),
+                block("empty-toggle", "toggle", false)));
+        notion.willAnswer("/v1/blocks/cols/children", 200, "application/json", blocks(
+                block("col-1", "column", true),
+                block("col-2", "column", true)));
+        notion.willAnswer("/v1/blocks/col-1/children", 200, "application/json", blocks(table("db-accounts", "Accounts")));
+        notion.willAnswer("/v1/blocks/col-2/children", 200, "application/json", blocks(table("db-spending", "Spending")));
+        notion.willAnswer("/v1/blocks/tog/children", 200, "application/json", blocks(table("db-goals", "Savings goals")));
+        database("db-accounts", "ds-accounts");
+        database("db-spending", "ds-spending");
+        database("db-goals", "ds-goals");
+        notion.willAnswer("/v1/data_sources/ds-accounts/query", 200, "application/json", list(false, null,
+                row("acc-1", "Everyday account", "\"Type\": " + select("Current") + ", \"Balance\": " + number("100"))));
+        notion.willAnswer("/v1/data_sources/ds-spending/query", 200, "application/json", list(false, null));
+        notion.willAnswer("/v1/data_sources/ds-goals/query", 200, "application/json", list(false, null));
 
-        assertThat(source.setUp()).containsExactly("Accounts", "Pay and bills", "Savings goals");
+        FinanceSnapshot snapshot = source.read();
 
-        assertThat(notion.bodiesSentTo("/v1/databases")).hasSize(3).first().satisfies(body -> assertThat(body)
-                .contains("\"page_id\":\"" + PAGE + "\"")
-                .contains("\"is_inline\":true")
-                .contains("\"content\":\"Accounts\"")
-                .contains("\"format\":\"pound\"")
-                .contains("\"name\":\"Credit card\""));
+        assertThat(snapshot.accounts()).extracting(FinanceSnapshot.AccountRow::name).containsExactly("Everyday account");
+        assertThat(snapshot.problems()).containsExactly(
+                "There is no 'Pay and bills' table on the money page, so piggyBank has no regular payments.");
+        assertThat(notion.calls("/v1/blocks/sub-page/children")).isZero();
+        assertThat(notion.calls("/v1/blocks/empty-toggle/children")).isZero();
+    }
+
+    @Test
+    void piggyBankOnlyEverAsksNotionToReadNeverToChangeAnything() {
+        notion.willAnswer(CHILDREN, 200, "application/json", blocks(table("db-accounts", "Accounts")));
+        database("db-accounts", "ds-accounts");
+        notion.willAnswer("/v1/data_sources/ds-accounts/query", 200, "application/json", list(false, null));
+
+        source.read();
+
+        // Find the tables, look up the table's data source, query its rows: three reads and nothing else.
+        assertThat(notion.calls(CHILDREN)).isEqualTo(1);
+        assertThat(notion.calls("/v1/databases/db-accounts")).isEqualTo(1);
+        assertThat(notion.calls("/v1/data_sources/ds-accounts/query")).isEqualTo(1);
+        assertThat(notion.calls()).as("calls of any kind").isEqualTo(3);
     }
 
     @Test
@@ -131,6 +158,21 @@ class NotionFinanceSourceTest {
         notion.close();
         assertThatThrownBy(source::read).isInstanceOf(FinanceSourceException.class)
                 .hasMessageStartingWith("Could not reach Notion");
+    }
+
+    private static String blocks(String... blocks) {
+        return "{\"object\": \"list\", \"type\": \"block\", \"has_more\": false, \"next_cursor\": null, \"results\": ["
+                + String.join(",", blocks) + "]}";
+    }
+
+    private static String block(String id, String type, boolean hasChildren) {
+        return "{\"object\": \"block\", \"id\": \"" + id + "\", \"type\": \"" + type + "\", \"has_children\": " + hasChildren
+                + ", \"" + type + "\": {}}";
+    }
+
+    private static String table(String id, String title) {
+        return "{\"object\": \"block\", \"id\": \"" + id + "\", \"type\": \"child_database\", \"has_children\": false, "
+                + "\"child_database\": {\"title\": \"" + title + "\"}}";
     }
 
     private void database(String databaseId, String dataSourceId) {

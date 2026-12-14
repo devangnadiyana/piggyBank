@@ -1,7 +1,5 @@
 package uk.piggybank.finance;
 
-import java.util.List;
-
 /**
  * Where a person's money picture comes from. The real one is their Notion money page
  * ({@link uk.piggybank.finance.notion.NotionFinanceSource}); offline it is a made-up sample
@@ -16,16 +14,6 @@ public interface FinanceSource {
 
     /** Reads everything. Throws {@link FinanceSourceException} with a plain reason when it cannot. */
     FinanceSnapshot read();
-
-    /**
-     * Creates the tables piggyBank reads, where the source supports it, and leaves existing ones
-     * alone.
-     *
-     * @return the names of the tables that were created
-     */
-    default List<String> setUp() {
-        throw new FinanceSourceException("There is nothing to set up: " + name() + " is not a Notion page.");
-    }
 
     /** No source configured: nothing to read. */
     FinanceSource NONE = new FinanceSource() {

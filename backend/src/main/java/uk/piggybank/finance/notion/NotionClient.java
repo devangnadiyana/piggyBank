@@ -9,15 +9,18 @@ import org.springframework.web.util.UriComponentsBuilder;
 import uk.piggybank.finance.FinanceSourceException;
 
 import java.net.URI;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
- * The few calls piggyBank makes to the Notion API: find the tables on a page, read their rows,
- * and (once, at setup) create the tables.
+ * The few calls piggyBank makes to the Notion API: find the tables on a page and read their rows.
+ * It only ever reads; nothing here can change a Notion page.
  *
  * Notion versions its API by date, sent in the Notion-Version header, so a change on Notion's side
  * cannot quietly change the answers this class reads. A database holds one or more "data
@@ -28,8 +31,24 @@ public class NotionClient {
     /** Notion's largest page of results. */
     private static final int PAGE_SIZE = 100;
 
+    /**
+     * Blocks that can hold a table further down the same page: columns, toggles, callouts, quotes
+     * and toggle headings. Sub-pages are not looked into: they are pages of their own.
+     */
+    private static final Set<String> HOLDERS = Set.of("column_list", "column", "toggle", "callout", "quote",
+            "heading_1", "heading_2", "heading_3");
+
+    /** How far down to look: a toggle inside a column is three levels below the page. */
+    private static final int DEEPEST = 3;
+
+    /** The most holders opened on one page, so a busy page cannot use up Notion's rate limit. */
+    private static final int MOST_HOLDERS = 30;
+
     /** One table found on a page. */
     public record ChildDatabase(String id, String title) {
+    }
+
+    private record Holder(String id, int depth) {
     }
 
     private final RestClient http;
@@ -44,9 +63,36 @@ public class NotionClient {
         this.version = version;
     }
 
-    /** The tables (inline or full-page databases) placed directly on a page. */
+    /**
+     * The tables (inline or full-page databases) on a page, including those inside columns,
+     * toggles and callouts. The page is read level by level, so a table placed directly on the
+     * page comes before one tucked further down.
+     */
     public List<ChildDatabase> childDatabases(String pageId) {
         List<ChildDatabase> found = new ArrayList<>();
+        Deque<Holder> toOpen = new ArrayDeque<>();
+        toOpen.add(new Holder(pageId, 0));
+        int holdersLeft = MOST_HOLDERS;
+        while (!toOpen.isEmpty()) {
+            Holder holder = toOpen.poll();
+            for (Map<String, Object> block : children(holder.id())) {
+                Object type = block.get("type");
+                if ("child_database".equals(type)) {
+                    found.add(new ChildDatabase(String.valueOf(block.get("id")),
+                            String.valueOf(map(block.get("child_database")).getOrDefault("title", ""))));
+                } else if (HOLDERS.contains(type) && Boolean.TRUE.equals(block.get("has_children"))
+                        && holder.depth() < DEEPEST && holdersLeft > 0) {
+                    holdersLeft--;
+                    toOpen.add(new Holder(String.valueOf(block.get("id")), holder.depth() + 1));
+                }
+            }
+        }
+        return found;
+    }
+
+    /** The blocks directly inside a page or block, every page of them. */
+    private List<Map<String, Object>> children(String blockId) {
+        List<Map<String, Object>> blocks = new ArrayList<>();
         String cursor = null;
         do {
             UriComponentsBuilder uri = UriComponentsBuilder.fromUriString(baseUrl)
@@ -55,17 +101,13 @@ public class NotionClient {
             if (cursor != null) {
                 uri.queryParam("start_cursor", cursor);
             }
-            Map<String, Object> page = get(uri.encode().buildAndExpand(pageId).toUri());
+            Map<String, Object> page = get(uri.encode().buildAndExpand(blockId).toUri());
             for (Object result : list(page.get("results"))) {
-                Map<String, Object> block = map(result);
-                if ("child_database".equals(block.get("type"))) {
-                    found.add(new ChildDatabase(String.valueOf(block.get("id")),
-                            String.valueOf(map(block.get("child_database")).getOrDefault("title", ""))));
-                }
+                blocks.add(map(result));
             }
             cursor = nextCursor(page);
         } while (cursor != null);
-        return found;
+        return blocks;
     }
 
     /** A table's first data source, which is where its rows live. */
@@ -98,22 +140,6 @@ public class NotionClient {
             cursor = nextCursor(page);
         } while (cursor != null);
         return rows;
-    }
-
-    /**
-     * Creates a table on a page with the given columns.
-     *
-     * @param properties Notion property schemas by column name, such as {"Amount": {"number": {...}}}
-     * @return the new table's id
-     */
-    public String createDatabase(String pageId, String title, Map<String, Object> properties) {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("parent", Map.of("type", "page_id", "page_id", pageId));
-        body.put("title", List.of(Map.of("type", "text", "text", Map.of("content", title))));
-        body.put("is_inline", true);
-        body.put("initial_data_source", Map.of("properties", properties));
-        URI uri = UriComponentsBuilder.fromUriString(baseUrl).path("/v1/databases").build().toUri();
-        return String.valueOf(post(uri, body).get("id"));
     }
 
     private Map<String, Object> get(URI uri) {
@@ -150,8 +176,7 @@ public class NotionClient {
     static String explain(int status, String notionMessage) {
         return switch (status) {
             case 401 -> "Notion did not accept the token. Check NOTION_TOKEN is the piggyBank connection's API token.";
-            case 403 -> "The piggyBank connection in Notion is not allowed to do that. Give it the Read content capability "
-                    + "(and Insert content to set up the tables).";
+            case 403 -> "The piggyBank connection in Notion is not allowed to read the page. Give it the Read content capability.";
             case 404 -> "Notion could not find the money page or one of its tables. Share the page with your "
                     + "piggyBank connection: open the page, then ••• → Connections.";
             case 429 -> "Notion asked piggyBank to slow down. It will try again at the next sync.";
