@@ -13,12 +13,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 class AccountsApiTest extends IntegrationTest {
 
     private static Map<String, Object> signUp(String email, String password) {
-        return Map.of("email", email, "password", password, "displayName", "Devang");
+        return Map.of("email", email, "password", password, "displayName", "Sam");
     }
 
     @Test
     void signUpLogInAndSeeYourOwnAccount() {
-        String email = "Devang-" + UUID.randomUUID() + "@Example.com";
+        String email = "Sam-" + UUID.randomUUID() + "@Example.com";
 
         Api.Reply registered = api().post("/api/auth/register", signUp(email, "correct horse battery"));
         assertThat(registered.status()).isEqualTo(201);

@@ -47,7 +47,7 @@ public class SampleFinanceSource implements FinanceSource {
                 regular("sample-pay", "Pay", "1450.00", Direction.IN, nextDayOfMonth(today, 28)),
                 regular("sample-rent", "Rent", "575.00", Direction.OUT, nextDayOfMonth(today, 1)),
                 regular("sample-phone", "Phone", "15.00", Direction.OUT, nextDayOfMonth(today, 12)),
-                regular("sample-gym", "Gym", "24.99", Direction.OUT, nextDayOfMonth(today, 5)),
+                regular("sample-broadband", "Broadband", "24.99", Direction.OUT, nextDayOfMonth(today, 5)),
                 regular("sample-music", "Music subscription", "11.99", Direction.OUT, nextDayOfMonth(today, 20)));
 
         List<FinanceSnapshot.GoalRow> goals = List.of(

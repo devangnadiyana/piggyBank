@@ -217,14 +217,14 @@ class OutlookCalculatorTest {
         }
 
         Outlook outlook = calculator.calculate(inputs(List.of(), spends,
-                List.of(regular("Gym", "24.99", Direction.OUT, TODAY.plusDays(9))), List.of()));
+                List.of(regular("Broadband", "24.99", Direction.OUT, TODAY.plusDays(9))), List.of()));
 
         assertThat(outlook.cutbacks()).extracting(Outlook.Cutback::category).containsExactly("Groceries", "Eating out", "Fun");
         assertThat(outlook.cutbacks().getFirst().savingPerWeek()).isEqualTo(money("10.00"));
         assertThat(outlook.cutbacks().getFirst().savingPerYear()).isEqualTo(money("520.00"));
         assertThat(outlook.describeCutbacks())
                 .contains("Cutting Groceries by 25% would save about £10.00 a week, £520.00 a year.")
-                .contains("Regular costs, worth checking you still need: Gym £24.99 every month.");
+                .contains("Regular costs, worth checking you still need: Broadband £24.99 every month.");
     }
 
     @Test

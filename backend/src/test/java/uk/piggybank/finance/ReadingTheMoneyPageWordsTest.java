@@ -49,7 +49,7 @@ class ReadingTheMoneyPageWordsTest {
         assertThat(FinanceAccountKind.parse("Cash ISA")).isEqualTo(FinanceAccountKind.SAVINGS);
         assertThat(FinanceAccountKind.parse("Savings")).isEqualTo(FinanceAccountKind.SAVINGS);
         assertThat(FinanceAccountKind.parse("Cash")).isEqualTo(FinanceAccountKind.CASH);
-        assertThat(FinanceAccountKind.parse("Monzo")).isEqualTo(FinanceAccountKind.CURRENT);
+        assertThat(FinanceAccountKind.parse("Everyday")).isEqualTo(FinanceAccountKind.CURRENT);
         assertThat(FinanceAccountKind.parse(null)).isEqualTo(FinanceAccountKind.CURRENT);
 
         assertThat(Direction.parse("In")).isEqualTo(Direction.IN);

@@ -13,7 +13,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class TransportApiTest extends IntegrationTest {
 
     private static Map<String, Object> fare(String name, String kind, String price) {
-        return Map.of("operator", "Go North East", "name", name, "kind", kind, "price", price);
+        return Map.of("operator", "Town Buses", "name", name, "kind", kind, "price", price);
     }
 
     private static Map<String, Object> week(int... trips) {

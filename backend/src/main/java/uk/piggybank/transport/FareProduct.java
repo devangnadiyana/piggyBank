@@ -12,7 +12,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * A bus ticket someone can buy, with its price: "Go North East, Day ticket, £5.20".
+ * A bus ticket someone can buy, with its price: "Town Buses, Day ticket, £5.20".
  *
  * In version 1 each person enters the fares for the buses they use, so the calculator works
  * with real prices from day one. Importing every operator's fares from the Bus Open Data
