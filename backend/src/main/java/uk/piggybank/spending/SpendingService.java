@@ -6,8 +6,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import uk.piggybank.account.AccountService;
 import uk.piggybank.money.Money;
-import uk.piggybank.receipt.Receipt;
-import uk.piggybank.receipt.ReceiptRepository;
 
 import java.time.Clock;
 import java.time.DayOfWeek;
@@ -23,13 +21,13 @@ import java.util.UUID;
 @Service
 public class SpendingService {
 
-    private final ReceiptRepository receipts;
+    private final SpendingLedger ledger;
     private final ExpenseRepository expenses;
     private final AccountService accounts;
     private final Clock clock;
 
-    public SpendingService(ReceiptRepository receipts, ExpenseRepository expenses, AccountService accounts, Clock clock) {
-        this.receipts = receipts;
+    public SpendingService(SpendingLedger ledger, ExpenseRepository expenses, AccountService accounts, Clock clock) {
+        this.ledger = ledger;
         this.expenses = expenses;
         this.accounts = accounts;
         this.clock = clock;
@@ -41,12 +39,11 @@ public class SpendingService {
         LocalDate start = anyDayInWeek.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
         LocalDate end = start.plusDays(6);
 
-        Money fromReceipts = Money.sum(receipts.findByAccountIdAndPurchasedOnBetweenOrderByPurchasedOnDesc(accountId, start, end)
-                .stream().map(Receipt::getTotal).toList());
-        List<Expense> typedIn = expenses.findByAccountIdAndSpentOnBetweenOrderBySpentOnDesc(accountId, start, end);
-        Money food = fromReceipts.plus(total(typedIn, ExpenseCategory.FOOD));
-        Money transport = total(typedIn, ExpenseCategory.TRANSPORT);
-        Money other = total(typedIn, ExpenseCategory.OTHER);
+        // Receipts, spends typed in and spends logged on the money page, each counted once.
+        List<LedgerEntry> spends = ledger.entries(accountId, start, end);
+        Money food = total(spends, SpendKind.FOOD);
+        Money transport = total(spends, SpendKind.TRANSPORT);
+        Money other = total(spends, SpendKind.OTHER).plus(total(spends, SpendKind.BILLS));
 
         LocalDate today = LocalDate.now(clock);
         int daysLeft;
@@ -84,10 +81,10 @@ public class SpendingService {
         expenses.delete(expense);
     }
 
-    private static Money total(List<Expense> expenses, ExpenseCategory category) {
-        return Money.sum(expenses.stream()
-                .filter(expense -> expense.getCategory() == category)
-                .map(Expense::getAmount)
+    private static Money total(List<LedgerEntry> spends, SpendKind kind) {
+        return Money.sum(spends.stream()
+                .filter(spend -> spend.kind() == kind)
+                .map(LedgerEntry::amount)
                 .toList());
     }
 }

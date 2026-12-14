@@ -1,5 +1,7 @@
 package uk.piggybank.money;
 
+import com.fasterxml.jackson.annotation.JsonValue;
+
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Collection;
@@ -46,6 +48,15 @@ public record Money(long pence) implements Comparable<Money> {
         } catch (ArithmeticException fractionOfAPenny) {
             throw new IllegalArgumentException("Money has at most two decimal places: " + text);
         }
+    }
+
+    /**
+     * Pounds from a source that can hold fractions of a penny, such as a number column in Notion.
+     * Rounds to the nearest penny (exact halves to the even penny), because there is no fraction
+     * of a penny to keep.
+     */
+    public static Money ofPounds(BigDecimal pounds) {
+        return new Money(pounds.movePointRight(2).setScale(0, RoundingMode.HALF_EVEN).longValueExact());
     }
 
     /** Adds up any number of amounts. Math.addExact fails loudly instead of overflowing silently. */
@@ -124,6 +135,7 @@ public record Money(long pence) implements Comparable<Money> {
     }
 
     /** "1.25" or "-0.50". This is how amounts travel in JSON, where a £ sign would get in the way. */
+    @JsonValue
     public String toPlainString() {
         return asPounds().toPlainString();
     }

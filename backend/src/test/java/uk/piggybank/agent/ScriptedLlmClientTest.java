@@ -28,6 +28,27 @@ class ScriptedLlmClientTest {
     }
 
     @Test
+    void moneyQuestionsAboutTheFutureGoToTheOutlookTools() {
+        assertThat(ScriptedLlmClient.pickTool("how long will my money last?")).isEqualTo("get_money_outlook");
+        assertThat(ScriptedLlmClient.pickTool("am i on track for my goals?")).isEqualTo("get_money_outlook");
+        assertThat(ScriptedLlmClient.pickTool("can i afford a holiday?")).isEqualTo("get_money_outlook");
+        assertThat(ScriptedLlmClient.pickTool("how can i cut back?")).isEqualTo("get_ways_to_cut_back");
+        assertThat(ScriptedLlmClient.pickTool("how long would £500 last?")).isEqualTo("time_to_spend");
+        assertThat(ScriptedLlmClient.pickTool("can i afford £120 trainers?")).isEqualTo("what_if");
+        assertThat(ScriptedLlmClient.pickTool("what if i cut eating out by 50%?")).isEqualTo("what_if");
+    }
+
+    @Test
+    void itReadsTheAmountOrTheCutFromTheQuestionLikeAModelWould() {
+        assertThat(ScriptedLlmClient.inputs("time_to_spend", "how long would £1,200 last?")).containsEntry("amount", "1,200");
+        assertThat(ScriptedLlmClient.inputs("what_if", "can i afford £120.50 trainers?")).containsEntry("one_off_amount", "120.50");
+        assertThat(ScriptedLlmClient.inputs("what_if", "what if i cut eating out by 50%?"))
+                .containsEntry("cut_category", "eating out")
+                .containsEntry("cut_percent", 50);
+        assertThat(ScriptedLlmClient.inputs("get_money_outlook", "how long will my money last?")).isEmpty();
+    }
+
+    @Test
     void likeTheRealModelItAsksForTheToolFirstAndAnswersWithItsResult() {
         LlmReply first = model.reply("", List.of(LlmMessage.user("What's my budget?")), TOOLS, 100);
         assertThat(first.toolUses()).singleElement().satisfies(use -> assertThat(use.name()).isEqualTo("get_spending_summary"));

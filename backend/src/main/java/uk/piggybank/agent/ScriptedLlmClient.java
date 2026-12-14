@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -26,7 +27,7 @@ import java.util.regex.Pattern;
 public class ScriptedLlmClient implements LlmClient {
 
     static final String OFFLINE_HELP = "I am running offline, so I can answer questions about your spending, "
-            + "your watchlist deals and your bus tickets.";
+            + "where your money is heading, ways to cut back, your watchlist deals and your bus tickets.";
 
     @Override
     public LlmReply reply(String system, List<LlmMessage> conversation, List<ToolDefinition> tools, int maxTokens) {
@@ -52,14 +53,35 @@ public class ScriptedLlmClient implements LlmClient {
         if (tool == null || !offered) {
             return words(OFFLINE_HELP);
         }
-        return new LlmReply(List.of(new Block.ToolUse("scripted-" + conversation.size(), tool, Map.of())), "tool_use");
+        return new LlmReply(List.of(new Block.ToolUse("scripted-" + conversation.size(), tool, inputs(tool, question))), "tool_use");
     }
 
+    private static final Pattern AMOUNT = Pattern.compile("£\\s*(\\d+(?:,\\d{3})*(?:\\.\\d{1,2})?)");
+    private static final Pattern CUT_BY = Pattern.compile("\\bcut(?: back on| down on)? ([a-z ]+?) by (\\d{1,3}) ?%");
+    private static final Pattern WHAT_IF = Pattern.compile("\\bwhat if\\b|\\bcan i afford\\b|\\bif i (buy|bought|spend|spent|cut)\\b");
+    private static final Pattern HOW_LONG = Pattern.compile("\\bhow long\\b|\\bhow (much time|many days|many weeks)\\b");
+    private static final Pattern CUT_BACK = Pattern.compile(
+            "\\b(cut back|cut down|reduce|save money|saving money|save more|spend less|where does my money go|where my money goes)\\b");
+    private static final Pattern OUTLOOK = Pattern.compile(
+            "\\b(outlook|runway|run out|runs out|projection|trajectory|afford|safe to spend|payday|pay day|balances?|forecast|goals?|savings|heads[- ]up)\\b");
     private static final Pattern SPENDING = Pattern.compile("\\b(budget|spend|spent|spending|left)\\b");
     private static final Pattern BUSES = Pattern.compile("\\b(bus|buses|ticket|tickets|fare|fares|travel)\\b");
     private static final Pattern DEALS = Pattern.compile("\\b(deal|deals|price|prices|cheap|cheaper|offer|offers)\\b");
 
     static String pickTool(String question) {
+        boolean amount = AMOUNT.matcher(question).find();
+        if (WHAT_IF.matcher(question).find() && (amount || CUT_BY.matcher(question).find())) {
+            return "what_if";
+        }
+        if (HOW_LONG.matcher(question).find()) {
+            return amount ? "time_to_spend" : "get_money_outlook";
+        }
+        if (CUT_BACK.matcher(question).find()) {
+            return "get_ways_to_cut_back";
+        }
+        if (OUTLOOK.matcher(question).find()) {
+            return "get_money_outlook";
+        }
         if (SPENDING.matcher(question).find()) {
             return "get_spending_summary";
         }
@@ -70,6 +92,19 @@ public class ScriptedLlmClient implements LlmClient {
             return "get_watchlist_deals";
         }
         return null;
+    }
+
+    /** The tool's inputs, read from the question the way a model would: an amount, or a category to cut. */
+    static Map<String, Object> inputs(String tool, String question) {
+        Matcher amount = AMOUNT.matcher(question);
+        Matcher cut = CUT_BY.matcher(question);
+        return switch (tool) {
+            case "time_to_spend" -> amount.find() ? Map.of("amount", amount.group(1)) : Map.of();
+            case "what_if" -> cut.find()
+                    ? Map.of("cut_category", cut.group(1).strip(), "cut_percent", Integer.parseInt(cut.group(2)))
+                    : amount.find() ? Map.of("one_off_amount", amount.group(1)) : Map.of();
+            default -> Map.of();
+        };
     }
 
     private static LlmReply words(String text) {

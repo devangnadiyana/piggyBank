@@ -61,6 +61,23 @@ public class Api {
         return this;
     }
 
+    /**
+     * Signs up a person with this exact email, or logs them in if an earlier test run already
+     * signed them up. For the one person whose money page is connected.
+     */
+    public Api signUpOrLogIn(String email) {
+        this.email = email;
+        Reply reply = post("/api/auth/register", Map.of("email", email, "password", "correct horse battery", "displayName", "Test"));
+        if (reply.status() == 409) {
+            reply = post("/api/auth/login", Map.of("email", email, "password", "correct horse battery"));
+        }
+        if (reply.status() != 200 && reply.status() != 201) {
+            throw new IllegalStateException("Could not sign up or log in " + email + ": " + reply);
+        }
+        token = reply.string("token");
+        return this;
+    }
+
     public Api withToken(String token) {
         this.token = token;
         return this;

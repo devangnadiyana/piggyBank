@@ -1,6 +1,7 @@
 package uk.piggybank.money;
 
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -72,5 +73,20 @@ class MoneyTest {
     @Test
     void overflowFailsLoudlyInsteadOfWrappingRound() {
         assertThatThrownBy(() -> Money.ofPence(Long.MAX_VALUE).plus(Money.ofPence(1))).isInstanceOf(ArithmeticException.class);
+    }
+
+    @Test
+    void poundsWithFractionsOfAPennyRoundToTheNearestPennyAndExactHalvesToTheEvenOne() {
+        assertThat(Money.ofPounds(new BigDecimal("412.6"))).isEqualTo(Money.parse("412.60"));
+        assertThat(Money.ofPounds(new BigDecimal("12.346"))).isEqualTo(Money.parse("12.35"));
+        assertThat(Money.ofPounds(new BigDecimal("12.345"))).isEqualTo(Money.parse("12.34"));
+        assertThat(Money.ofPounds(new BigDecimal("12.355"))).isEqualTo(Money.parse("12.36"));
+        assertThat(Money.ofPounds(new BigDecimal("-5"))).isEqualTo(Money.parse("-5.00"));
+    }
+
+    @Test
+    void inJsonAnAmountIsAStringOfPounds() {
+        assertThat(JsonMapper.shared().writeValueAsString(Money.parse("1.25"))).isEqualTo("\"1.25\"");
+        assertThat(JsonMapper.shared().writeValueAsString(Money.parse("-0.50"))).isEqualTo("\"-0.50\"");
     }
 }

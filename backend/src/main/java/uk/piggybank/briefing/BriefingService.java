@@ -7,6 +7,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import uk.piggybank.ai.LlmClient;
 import uk.piggybank.ai.LlmMessage;
+import uk.piggybank.outlook.Outlook;
+import uk.piggybank.outlook.OutlookService;
 import uk.piggybank.price.DealVerdict;
 import uk.piggybank.spending.SpendingService;
 import uk.piggybank.transport.TransportService;
@@ -39,15 +41,18 @@ public class BriefingService {
     private final SpendingService spending;
     private final WatchlistService watchlist;
     private final TransportService transport;
+    private final OutlookService outlooks;
     private final LlmClient llm;
     private final boolean offline;
     private final Clock clock;
 
     public BriefingService(SpendingService spending, WatchlistService watchlist, TransportService transport,
-                           LlmClient llm, @Value("${piggybank.offline:true}") boolean offline, Clock clock) {
+                           OutlookService outlooks, LlmClient llm, @Value("${piggybank.offline:true}") boolean offline,
+                           Clock clock) {
         this.spending = spending;
         this.watchlist = watchlist;
         this.transport = transport;
+        this.outlooks = outlooks;
         this.llm = llm;
         this.offline = offline;
         this.clock = clock;
@@ -57,6 +62,13 @@ public class BriefingService {
     public List<String> facts(UUID accountId) {
         List<String> facts = new ArrayList<>();
         facts.add(spending.week(accountId, LocalDate.now(clock)).describe());
+
+        // With balances on the money page: what is safe to spend, and the most important heads-up.
+        Outlook outlook = outlooks.outlook(accountId);
+        if (outlook.balances().known()) {
+            facts.add(outlook.untilPayLine());
+            outlook.headsUps().stream().findFirst().ifPresent(headsUp -> facts.add("Heads-up: " + headsUp.text()));
+        }
 
         List<WatchlistService.WatchView> drops = watchlist.list(accountId).stream()
                 .filter(item -> item.verdict() == DealVerdict.Kind.GENUINE_DROP)

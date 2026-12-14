@@ -7,8 +7,12 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -26,6 +30,8 @@ public class PretendServer implements AutoCloseable {
 
     private final HttpServer server;
     private final Map<String, Answer> answersByPath = new ConcurrentHashMap<>();
+    private final Map<String, Deque<Answer>> answersInTurn = new ConcurrentHashMap<>();
+    private final Map<String, List<String>> bodiesByPath = new ConcurrentHashMap<>();
     private volatile Answer defaultAnswer = new Answer(404, "text/plain", "Not found".getBytes(StandardCharsets.UTF_8));
 
     private final AtomicInteger calls = new AtomicInteger();
@@ -33,6 +39,7 @@ public class PretendServer implements AutoCloseable {
     private volatile String method;
     private volatile String path;
     private volatile Headers headers;
+    private volatile String query;
     private volatile byte[] body = new byte[0];
 
     public PretendServer() throws IOException {
@@ -42,11 +49,13 @@ public class PretendServer implements AutoCloseable {
             method = exchange.getRequestMethod();
             path = exchange.getRequestURI().getRawPath();
             headers = exchange.getRequestHeaders();
+            query = exchange.getRequestURI().getRawQuery();
             body = exchange.getRequestBody().readAllBytes();
             calls.incrementAndGet();
             callsByPath.computeIfAbsent(path, any -> new AtomicInteger()).incrementAndGet();
+            bodiesByPath.computeIfAbsent(path, any -> new CopyOnWriteArrayList<>()).add(new String(body, StandardCharsets.UTF_8));
 
-            Answer answer = answersByPath.getOrDefault(path, defaultAnswer);
+            Answer answer = nextAnswerFor(path);
             exchange.getResponseHeaders().add("Content-Type", answer.contentType());
             exchange.sendResponseHeaders(answer.status(), answer.body().length == 0 ? -1 : answer.body().length);
             try (OutputStream out = exchange.getResponseBody()) {
@@ -72,6 +81,27 @@ public class PretendServer implements AutoCloseable {
         return this;
     }
 
+    /**
+     * Answers calls to a path with each JSON answer in turn, then keeps giving the last one: how a
+     * test plays a service that returns its results page by page.
+     */
+    public PretendServer willAnswerInTurn(String path, String... jsonAnswers) {
+        Deque<Answer> queue = new ArrayDeque<>();
+        for (String json : jsonAnswers) {
+            queue.add(new Answer(200, "application/json", json.getBytes(StandardCharsets.UTF_8)));
+        }
+        answersInTurn.put(path, queue);
+        return this;
+    }
+
+    private synchronized Answer nextAnswerFor(String path) {
+        Deque<Answer> queue = answersInTurn.get(path);
+        if (queue != null && !queue.isEmpty()) {
+            return queue.size() > 1 ? queue.poll() : queue.peek();
+        }
+        return answersByPath.getOrDefault(path, defaultAnswer);
+    }
+
     public int calls() {
         return calls.get();
     }
@@ -92,6 +122,16 @@ public class PretendServer implements AutoCloseable {
     /** One header of the last request. Capitals in the name do not matter. */
     public String header(String name) {
         return headers == null ? null : headers.getFirst(name);
+    }
+
+    /** The query string of the last request, such as "page_size=100", or null if it had none. */
+    public String query() {
+        return query;
+    }
+
+    /** Every request body sent to a path, oldest first. */
+    public List<String> bodiesSentTo(String path) {
+        return bodiesByPath.getOrDefault(path, List.of());
     }
 
     public String bodyAsText() {
