@@ -2,7 +2,7 @@
 
 ## Decision
 
-A person's money picture (balances, every spend, pay and regular bills, savings goals) lives on a page in their own Notion, in four tables: Accounts, Spending, Pay and bills, and Savings goals. piggyBank reads the page through a Notion internal connection and copies it into its own database every 15 minutes, or when asked. It never changes the page, apart from creating the four tables once, when the person asks it to.
+A person's money picture (balances, every spend, pay and regular bills, savings goals) lives on a page in their own Notion, in four tables: Accounts, Spending, Pay and bills, and Savings goals. piggyBank reads the page through a Notion internal connection and copies it into its own database every 15 minutes, or when asked. It never changes the page: the connection only needs Notion's Read content capability, and piggyBank has no code that writes to Notion.
 
 In this version one person's page is connected, named in the settings by their piggyBank email. The token is a setting too, never stored in the database or the code.
 

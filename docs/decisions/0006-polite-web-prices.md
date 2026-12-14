@@ -8,7 +8,7 @@ Shelf prices can be read from shop product pages, but only:
 - for products someone is watching, every six hours;
 - where the site's robots.txt allows it, re-read every 24 hours;
 - with at least 10 seconds between requests to one site, or longer if robots.txt asks (a site asking for more than a minute is skipped);
-- with a User-Agent that names piggyBank and links to this repository.
+- with a User-Agent that names piggyBank, plus a contact link set by whoever runs it.
 
 The feature is off (`piggybank.web-prices.enabled=false`) until a shop's terms of use have been checked.
 

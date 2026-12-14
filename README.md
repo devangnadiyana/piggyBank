@@ -116,13 +116,22 @@ Settings can go in a `.env` file in `backend` instead of the terminal: copy `.en
 
 ### Connect your Notion money page
 
-1. In Notion, create an empty page, for example **piggyBank Money**.
-2. Create an internal connection in Notion's [developer portal](https://www.notion.so/developers/connections): **Internal connections** → **Create a new connection**, named piggyBank. Give it **Read content**, plus **Insert content** for the one-time table setup in step 6 (you can remove it afterwards). Copy its API token from the **Configuration** tab.
-3. Give it the page: open the page, then **•••** → **Connections** → piggyBank. It can see that page and nothing else.
-4. In `backend/.env` set `NOTION_TOKEN` to the API token, `NOTION_PAGE` to the page's link, and `PIGGYBANK_FINANCE_OWNER` to the email you sign up to piggyBank with.
+piggyBank only reads the page. It never adds, changes or deletes anything in Notion.
+
+1. In Notion, make a page for your money with these four tables on it. Names are matched loosely, so "Pay & bills" works too.
+
+   | Table | Columns piggyBank reads |
+   |---|---|
+   | Accounts | the name, Type (Current, Savings, Credit card or Cash), Balance |
+   | Spending | the name, Amount, Date, Category |
+   | Pay and bills | the name, Amount, In or out, Every (Week, 2 weeks, 4 weeks, Month or Year), Next date |
+   | Savings goals | the name, Target, Saved, By |
+
+2. Create an internal connection in Notion's [developer portal](https://www.notion.so/developers/connections): **Internal connections** → **Create a new connection**, named piggyBank. Give it **Read content** only. Copy its API token from the **Configuration** tab.
+3. Give it the page: open the page, then **•••** → **Connections** → piggyBank. It can see that page and what is inside it, and nothing else.
+4. In `backend/.env` set `NOTION_TOKEN` to the API token, `NOTION_PAGE` to the page's link, and `PIGGYBANK_FINANCE_OWNER` to the email you sign up to piggyBank with. `.env` never leaves your computer.
 5. Start the app and sign up with that email.
-6. Create the four tables on the page (once): `curl -X POST localhost:8080/api/money/notion/setup -H "Authorization: Bearer $TOKEN"`
-7. Fill in your balances, spending, pay and bills, and goals in Notion. piggyBank reads the page every 15 minutes, or now with `POST /api/money/sync`. Then ask `GET /api/money/outlook`, or ask the agent "How long will my money last?".
+6. piggyBank reads the page every 15 minutes, or now with `POST /api/money/sync`. Then ask `GET /api/money/outlook`, or ask the agent "How long will my money last?".
 
 Offline, without a Notion token, the owner sees a made-up sample page instead, so all of this can be tried with no setup.
 
@@ -145,6 +154,7 @@ Settings come from environment variables; see `backend/.env.example`.
 | `NOTION_TOKEN`, `NOTION_PAGE` | Your Notion connection's API token and your money page's link |
 | `PIGGYBANK_FINANCE_OWNER` | The email of the one account the money page belongs to |
 | `PIGGYBANK_CUSHION` | Money the outlook never plans to spend (default 50.00) |
+| `PIGGYBANK_WEB_PRICES_USER_AGENT` | How piggyBank names itself to shop websites; add a contact link of your own (default `piggyBank/0.1`) |
 | `EXPO_ACCESS_TOKEN` | Optional, for Expo push notifications |
 | `DATABASE_URL`, `DATABASE_USERNAME`, `DATABASE_PASSWORD` | A hosted PostgreSQL |
 
@@ -168,7 +178,6 @@ Everything except sign-up, login and the health check needs `Authorization: Bear
 | `POST` / `GET /api/transport/fares`, `DELETE /api/transport/fares/{id}` | Your bus fares |
 | `PUT` / `GET /api/transport/plan`, `GET /api/transport/cheapest` | Your usual week of trips, and the cheapest way to pay |
 | `POST /api/money/sync`, `GET /api/money/sync` | Read the money page now; see how the last read went |
-| `POST /api/money/notion/setup` | Create the four tables on your Notion money page |
 | `GET /api/money/outlook` | Balances, weekly rate, safe to spend, eight-week projection, goals, heads-ups |
 | `GET /api/money/time-to-spend?amount=` | How long an amount lasts at your usual pace |
 | `GET /api/money/what-if?cut=&percent=` or `?spend=` | The effect of cutting a category or a one-off spend |
